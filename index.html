@@ -76,8 +76,6 @@ dialog section{display:grid;gap:12px}
 </style></head><body>
 <main id="app"></main>
 <dialog id="dlg" aria-label="Menu"></dialog>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 /*ENGINE — le regole del gioco, senza grafica*/
 const STREET=['Prime puntate','Flop','Turn','River'];
@@ -160,6 +158,39 @@ function split(cuts,n){const c=cuts.map((x,i)=>({v:x.v,q:x.q,i,n:0})).sort((a,b)
   for(const x of c){x.n=Math.min(x.q,Math.floor(n/x.v));n-=x.n*x.v}
   for(const x of c){const k=Math.floor(n/x.v);x.n+=k;n-=k*x.v}return c.reverse()}
 /*END*/
+/*QR — disegna il codice da solo, senza librerie esterne*/
+function qrMatrix(text){
+  const data=[...new TextEncoder().encode(text)],EC=[10,16,26,18,24,16,18,22,22,26],BL=[1,1,1,2,2,4,4,4,5,5];
+  const al=v=>v<2?[]:v<7?[6,v*4+10]:[6,v*2+8,v*4+10];
+  const raw=v=>{let r=(16*v+128)*v+64;if(v>1){const n=al(v).length;r-=(25*n-10)*n-55;if(v>6)r-=36}return r>>3};
+  let v=1;while(v<=10&&data.length+(v>9?3:2)>raw(v)-EC[v-1]*BL[v-1])v++;if(v>10)return null;
+  const N=17+4*v,cap=raw(v)-EC[v-1]*BL[v-1],bits=[],put=(x,n)=>{while(n--)bits.push(x>>n&1)};
+  put(4,4);put(data.length,v>9?16:8);data.forEach(b=>put(b,8));put(0,Math.min(4,cap*8-bits.length));while(bits.length%8)bits.push(0);
+  const cw=[];for(let i=0;i<bits.length;i+=8)cw.push(parseInt(bits.slice(i,i+8).join(''),2));for(let p=236;cw.length<cap;p^=253)cw.push(p);
+  const mul=(a,b)=>{let z=0;for(let i=7;i>=0;i--){z=z<<1^(z>>7)*285;z^=(b>>i&1)*a}return z};
+  const ec=EC[v-1],gen=Array(ec).fill(0);gen[ec-1]=1;for(let i=0,r=1;i<ec;i++,r=mul(r,2))for(let j=0;j<ec;j++){gen[j]=mul(gen[j],r);if(j+1<ec)gen[j]^=gen[j+1]}
+  const nb=BL[v-1],sh=Math.floor(cap/nb),big=cap%nb,B=[];for(let i=0,k=0;i<nb;i++){const d=cw.slice(k,k+=sh+(i>=nb-big?1:0)),r=Array(ec).fill(0);
+    for(const b of d){const f=b^r.shift();r.push(0);gen.forEach((g,j)=>r[j]^=mul(g,f))}B.push([d,r])}
+  const out=[];for(let i=0;i<=sh;i++)for(const [d] of B)if(i<d.length)out.push(d[i]);for(let i=0;i<ec;i++)for(const [,r] of B)out.push(r[i]);
+  const M=Array.from({length:N},()=>Array(N).fill(0)),F=Array.from({length:N},()=>Array(N).fill(false)),set=(x,y,b)=>{if(x>=0&&y>=0&&x<N&&y<N){M[y][x]=+b;F[y][x]=true}};
+  for(let i=0;i<N;i++){set(6,i,i%2===0);set(i,6,i%2===0)}
+  for(const [cx,cy] of [[3,3],[N-4,3],[3,N-4]])for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){const d=Math.max(Math.abs(x),Math.abs(y));set(cx+x,cy+y,d!==2&&d!==4)}
+  const A=al(v),z=A.length-1;A.forEach((cy,i)=>A.forEach((cx,j)=>{if((!i&&!j)||(!i&&j===z)||(i===z&&!j))return;for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)set(cx+x,cy+y,Math.max(Math.abs(x),Math.abs(y))!==1)}));
+  if(v>6){let r=v;for(let i=0;i<12;i++)r=r<<1^(r>>11)*7973;const b=v<<12|r;for(let i=0;i<18;i++){const a=N-11+i%3,c=Math.floor(i/3);set(a,c,b>>i&1);set(c,a,b>>i&1)}}
+  const fmtBits=m=>{let r=m;for(let i=0;i<10;i++)r=r<<1^(r>>9)*1335;const b=(m<<10|r)^21522,g=i=>b>>i&1;
+    for(let i=0;i<6;i++)set(8,i,g(i));set(8,7,g(6));set(8,8,g(7));set(7,8,g(8));for(let i=9;i<15;i++)set(14-i,8,g(i));
+    for(let i=0;i<8;i++)set(N-1-i,8,g(i));for(let i=8;i<15;i++)set(8,N-15+i,g(i));set(8,N-8,1)};
+  fmtBits(0);let i=0;for(let r=N-1;r>=1;r-=2){if(r===6)r=5;for(let k=0;k<N;k++)for(let j=0;j<2;j++){const x=r-j,y=(r+1&2)?k:N-1-k;if(!F[y][x]){M[y][x]=i<out.length*8?out[i>>3]>>(7-(i&7))&1:0;i++}}}
+  const K=[(x,y)=>(x+y)%2,(x,y)=>y%2,(x,y)=>x%3,(x,y)=>(x+y)%3,(x,y)=>((x/3|0)+(y/2|0))%2,(x,y)=>x*y%2+x*y%3,(x,y)=>(x*y%2+x*y%3)%2,(x,y)=>((x+y)%2+x*y%3)%2];
+  const flip=m=>{for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!F[y][x]&&!K[m](x,y))M[y][x]^=1};
+  const score=()=>{let s=0,dark=0;for(const g of [(a,b)=>M[a][b],(a,b)=>M[b][a]])for(let a=0;a<N;a++){let run=1,str=''+g(a,0);for(let b=1;b<N;b++){str+=g(a,b);if(g(a,b)===g(a,b-1)){run++;if(run===5)s+=3;else if(run>5)s++}else run=1}
+      for(const q of ['00001011101','10111010000'])for(let p=str.indexOf(q);p>=0;p=str.indexOf(q,p+1))s+=40}
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){dark+=M[y][x];if(x&&y&&M[y][x]===M[y-1][x]&&M[y][x]===M[y][x-1]&&M[y][x]===M[y-1][x-1])s+=3}
+    return s+Math.floor(Math.abs(dark*20-N*N*10)/(N*N))*10};
+  let best=0,bs=1/0;for(let m=0;m<8;m++){flip(m);fmtBits(m);const s=score();if(s<bs){bs=s;best=m}flip(m)}
+  flip(best);fmtBits(best);return M}
+function qrSvg(text){const M=qrMatrix(text);if(!M)return'';const n=M.length+8;let d='';M.forEach((r,y)=>r.forEach((b,x)=>{if(b)d+=`M${x+4} ${y+4}h1v1h-1z`}));
+  return`<svg viewBox="0 0 ${n} ${n}" role="img" aria-label="QR code del tavolo" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${n}v${n}H0z"/><path fill="#000" d="${d}"/></svg>`}
 </script>
 <script>
 {
@@ -171,12 +202,23 @@ const PEER='gabripoker-v1-';
 let S=null,host=false,me=null,keys={},hist=[],conns=new Map(),peer=null,conn=null,net='',err='',put=0,putSeq=-1,picks=[],driveFor=null,screen='home',code='',joinName='',lastHeard=0,gone=false;
 let setup={every:15,grow:'x2',name:'',sb:5,bb:10,cuts:[{v:5,q:8},{v:10,q:6},{v:25,q:8},{v:100,q:7}],...store.get('setup')};let got=0;
 
+/* il collegamento tra telefoni: se un sito non risponde prova il successivo */
+const LIBS=['https://unpkg.com/peerjs@1.5.3/dist/peerjs.min.js','https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js','https://cdn.jsdelivr.net/npm/peerjs@1.5.3/dist/peerjs.min.js'];
+let libP=null;const lib=()=>window.Peer?Promise.resolve(true):libP??=(async()=>{for(const u of LIBS){
+  await new Promise(ok=>{const e=document.createElement('script');e.src=u;e.onload=e.onerror=ok;setTimeout(ok,7000);document.head.append(e)});if(window.Peer)return true}
+  libP=null;return false})();
+// vero solo se la pagina ha un indirizzo che gli altri telefoni possono aprire
+const online_page=(()=>{let f=true;try{f=self!==top}catch{}return /^https?:$/.test(location.protocol)&&!f&&!/claude|anthropic/.test(location.hostname)})();
+let myKey=null,tableOpen=false,tries=0,hiddenAt=0;
+
 /* ---------- rete: il telefono di chi crea fa da banco ---------- */
-function hostNet(){
-  if(!window.Peer){net='Collegamento non disponibile: controlla internet e ricarica.';render();return}
+async function hostNet(){
+  tableOpen=false;if(!online_page)return;net='Apro il tavolo…';render();
+  if(!await lib()){if(!host)return;net='Collegamento non disponibile: controlla internet, riprovo…';render();setTimeout(()=>{if(host&&!window.Peer)hostNet()},5000);return}
+  if(!host||!S)return;
   if(peer)try{peer.destroy()}catch{}
   const p=peer=new Peer(PEER+S.code);net='Apro il tavolo…';
-  p.on('open',()=>{net='';render()});
+  p.on('open',()=>{if(p!==peer)return;tableOpen=true;net='';render()});
   p.on('disconnected',()=>{if(p===peer&&!p.destroyed)setTimeout(()=>{if(p===peer&&!p.destroyed&&p.disconnected)try{p.reconnect()}catch{}},1500)});
   p.on('error',e=>{if(p!==peer)return;if(e.type==='peer-unavailable')return;
     net=e.type==='unavailable-id'?'Riapro il tavolo, qualche secondo…':'Collegamento lento, riprovo…';render();
@@ -209,20 +251,21 @@ function undo(){const o=hist.pop();if(!o)return;const old=JSON.parse(o),now=S;ol
   for(const p of now.players){const q=get(old,p.id);if(q)q.online=p.online;else old.players.push(newPlayer(old,p.id,p.name,p.manual))}
   S=old;S.say='Ultima mossa annullata.';sync()}
 
-function joinNet(){
-  if(!window.Peer){err='Collegamento non disponibile: controlla internet e ricarica.';screen='join';render();return}
+async function joinNet(){
+  if(!await lib()){if(gone||host)return;gone=true;err='Collegamento non disponibile: controlla internet e riprova.';screen='join';render();return}
+  if(gone||host)return;
   if(peer)try{peer.destroy()}catch{}
-  const p=peer=new Peer();lastHeard=Date.now();let k=store.get('key');if(!k){k=rnd(20);store.set('key',k)}
+  const p=peer=new Peer();lastHeard=Date.now();let k=myKey||store.get('key');if(!k){k=rnd(20);store.set('key',k)}myKey=k;
   const retry=()=>{if(p===peer&&!gone){net='Mi ricollego…';render();peer=null;try{p.destroy()}catch{}setTimeout(()=>{if(!peer&&!gone)joinNet()},2000)}};
-  p.on('open',()=>{const c=conn=p.connect(PEER+code,{reliable:true});
+  p.on('open',()=>{const c=conn=p.connect(PEER+code,{reliable:true,serialization:'json'});
     c.on('open',()=>c.send({t:'join',key:k,name:joinName}));
     c.on('data',m=>{if(p!==peer||!m)return;lastHeard=Date.now();
-      if(m.t==='s'){S=m.S;got=Date.now();me=m.me;net='';err='';screen='game';store.set('joined',{code,name:joinName});render()}
+      if(m.t==='s'){S=m.S;got=Date.now();me=m.me;net='';err='';tries=0;screen='game';store.set('joined',{code,name:joinName});render()}
       else if(m.t==='no'){gone=true;err=m.why;screen='join';peer=null;p.destroy();render()}
       else if(m.t==='end'){gone=true;peer=null;p.destroy();store.del('joined');net='Chi ha creato il tavolo lo ha chiuso.';render()}});
     c.on('close',retry)});
   p.on('error',e=>{if(p!==peer)return;
-    if(e.type==='peer-unavailable'&&!S){gone=true;peer=null;p.destroy();err='Nessun tavolo con questo codice. Controlla che chi lo ha creato abbia la pagina aperta.';screen='join';render()}else retry()})}
+    if(e.type==='peer-unavailable'&&!S&&++tries>6){gone=true;peer=null;p.destroy();err='Nessun tavolo con questo codice. Controlla che chi lo ha creato abbia la pagina aperta.';screen='join';render()}else retry()})}
 setInterval(()=>{if(host&&S)for(const k of conns.values())online(k.id);
   else if(!host&&screen!=='home'&&peer&&!gone){if(conn?.open)try{conn.send({t:'ping'})}catch{}
     if(Date.now()-lastHeard>15000){net='Mi ricollego…';render();joinNet()}}},4000);
@@ -233,8 +276,9 @@ function clock(){
   if(l<=0)return`Prossima mano: bui ${fmt(a)}/${fmt(b)}`;const t=Math.ceil(l/1000);return`Salgono tra ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`}
 setInterval(()=>{const c=$('#clk');if(c&&S)c.textContent=clock()},1000);
 let lock=null;async function awake(){try{if(screen!=='home'&&document.visibilityState==='visible')lock=await navigator.wakeLock.request('screen')}catch{}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;awake();
-  if(host&&S){if(!peer||peer.destroyed)hostNet();else if(peer.disconnected)try{peer.reconnect()}catch{}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){hiddenAt=Date.now();return}awake();
+  if(host&&S){if(!peer||peer.destroyed)hostNet();else if(peer.disconnected)try{peer.reconnect()}catch{}
+    else if(Date.now()-hiddenAt>8000)try{peer.disconnect()}catch{}}
   else if(!host&&screen!=='home'&&!gone&&S&&!conn?.open)joinNet()});
 
 /* ---------- schermate ---------- */
@@ -285,8 +329,9 @@ function create(){
   me=rnd(6);keys={};hist=[];S.players.push(newPlayer(S,me,setup.name.trim().slice(0,14)));openHost()}
 function openHost(){host=true;gone=false;screen='game';conns.clear();awake();sync();hostNet();scrollTo(0,0)}
 function link(){return location.href.split(/[?#]/)[0]+'#'+S.code}
-function qr(){if(!window.qrcode)return'<p style="color:#2b060e">QR non disponibile senza internet. Usate il codice qui sotto.</p>';const q=qrcode(0,'M');q.addData(link());q.make();return q.createSvgTag({cellSize:5,margin:0,scalable:true})}
-const invite=()=>`${/^https?:/.test(location.protocol)?'':'<p class="err">Questa è solo un\'anteprima: il QR funziona quando la pagina è su GitHub.</p>'}<div class="qr">${qr()}</div><p class="code num">${esc(S.code)}</p><p class="soft sm" style="text-align:center">Inquadrate il QR con la fotocamera, oppure aprite la pagina e scrivete il codice.</p>`;
+const invite=()=>!online_page?`<p class="err">Il QR code qui non può funzionare: questa è un'anteprima e gli altri telefoni non possono aprirla. Metti il file su GitHub, apri il link della pagina in Safari e crea il tavolo da lì.</p><p class="soft sm">Intanto puoi provare il gioco aggiungendo giocatori senza telefono.</p>`
+  :!tableOpen?'<p class="say">Il QR compare appena il tavolo è collegato…</p>'
+  :`<div class="qr">${qrSvg(link())}</div><p class="code num">${esc(S.code)}</p><p class="soft sm" style="text-align:center">Inquadrate il QR con la fotocamera, oppure aprite la pagina e scrivete il codice.</p><button data-do="copy">Copia il link da mandare</button>`;
 const note=()=>net?`<p class="err" role="status">${esc(net)}</p>`:'';
 const manualForm='<form class="row" data-form="manual"><input id="mn" maxlength="14" autocomplete="off" placeholder="Giocatore senza telefono" aria-label="Nome del giocatore senza telefono"><button class="fix">Aggiungi</button></form>';
 function lobby(){
@@ -344,6 +389,7 @@ const DO={
   addcut(){const m=Math.max(...setup.cuts.map(c=>+c.v||0));setup.cuts.push({v:m*5||5,q:0});home()},
   delcut(b){setup.cuts.splice(+b.dataset.i,1);home()},
   create,
+  async copy(b){try{await navigator.clipboard.writeText(link());b.textContent='Link copiato'}catch{b.textContent=link()}},
   grow(b){setup.grow=b.dataset.v;home()},
   hold(){if(S.hold!=null){S.nextAt=Date.now()+S.hold;S.hold=null}else S.hold=left();sync();menu()},
   resume(){const o=store.get('host');if(!o)return;S=o.S;keys=o.keys;me=o.me;hist=[];if(S.every&&S.nextAt&&S.hold==null&&Date.now()-o.at>3e5)S.nextAt=Date.now()+S.left;for(const p of S.players)p.online=p.manual||p.id===me;openHost()},
@@ -368,7 +414,7 @@ const DO={
   away(b){change(()=>{const p=get(S,b.dataset.id);p.away=!p.away});menu()},
   askend(){const l=[...S.players].map(p=>({p,d:p.stack+p.tot-p.bought})).sort((a,b)=>b.d-a.d);
     show(`<h2>Chiudere la partita?</h2>${S.hand?`<ul class="rk">${l.map(({p,d})=>`<li><b>${esc(p.name)}</b><span>${fmt(p.stack+p.tot)} (${d<0?'−':'+'}${fmt(Math.abs(d))})</span></li>`).join('')}</ul>`:''}<p>Il tavolo si chiude per tutti e non si può riaprire.</p><button class="go" data-do="end">Sì, chiudi</button>`)},
-  end(){for(const c of conns.keys())try{c.send({t:'end'})}catch{}store.del('host');const p=peer;peer=null;host=false;S=null;screen='home';err=net='';dlg.close();setTimeout(()=>p?.destroy(),800);render()}
+  end(){for(const c of conns.keys())try{c.send({t:'end'})}catch{}store.del('host');const p=peer;peer=null;host=false;tableOpen=false;S=null;screen='home';err=net='';dlg.close();setTimeout(()=>p?.destroy(),800);render()}
 };
 document.addEventListener('click',e=>{if(e.target===dlg){dlg.close();return}const b=e.target.closest('[data-do]');if(b&&!b.disabled&&Object.hasOwn(DO,b.dataset.do))DO[b.dataset.do](b)});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.cut!=null){setup.cuts[t.dataset.cut][t.dataset.k]=t.value.trim();$('#tot').textContent=fmt(startOf())}
@@ -380,7 +426,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target.datas
     const bad=S.players.length>=10?'Il tavolo è pieno.':S.players.some(p=>p.name.toLowerCase()===v.toLowerCase())?'Questo nome è già al tavolo.':'';
     if(bad){menu(bad);return}i.value='';change(()=>{S.players.push(newPlayer(S,rnd(6),v,true))});if(dlg.open)menu()}
   if(f==='blinds'){const a=+$('#nsb').value,b=+$('#nbb').value,ev=+$('#nev').value,x=checkBlinds(a,b,unit(S))||badMin(ev);if(x){menu(x);return}change(()=>{S.sb=a;S.bb=b;S.every=ev;S.hold=null;S.nextAt=ev?Date.now()+ev*6e4:0;S.say=`Nuovi bui: ${fmt(a)}/${fmt(b)}.`});dlg.close()}});
-function enter(){gone=false;err='';S=null;screen='wait';net='';awake();render();joinNet()}
+function enter(){gone=false;err='';tries=0;S=null;screen='wait';net='';awake();render();joinNet()}
 function boot(){const h=location.hash.slice(1).toUpperCase();
   if(/^[A-Z2-9]{4}$/.test(h)){code=h;const j=store.get('joined');joinName=j?.name||'';if(j?.code===h){enter();return}screen='join'}
   render()}
