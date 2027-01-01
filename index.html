@@ -67,7 +67,7 @@ main.game{gap:12px;padding:10px 12px 20px}
 .hole{display:flex;align-items:center;gap:16px;text-align:left;padding:10px}
 .tog[aria-pressed=true]{background:var(--hot);color:#2b060e}
 .force{display:grid;gap:6px}.bar{height:12px;border-radius:6px;background:#ffffff24;overflow:hidden}.bar i{display:block;height:100%;background:var(--hot)}
-.shown li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:7px 10px;border-radius:12px}.shown li.w{background:var(--hot);color:#2b060e}.shown b{overflow:hidden;text-overflow:ellipsis}
+.shown li>span:last-child{text-align:right;line-height:1.2}.shown li{display:grid;grid-template-columns:auto minmax(76px,1fr) minmax(0,auto);gap:12px;align-items:center;padding:7px 10px;border-radius:12px}.shown li.w{background:var(--hot);color:#2b060e}.shown b{overflow:hidden;text-overflow:ellipsis}
 .say{text-align:center;font-weight:600;min-height:24px}
 .me{background:var(--dark);border-radius:22px;padding:14px;display:grid;gap:12px}
 .me.on{box-shadow:0 0 0 3px var(--hot)}
